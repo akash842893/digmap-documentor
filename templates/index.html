@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Archeological documentor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <style>
+
+/* ================= SKY BACKGROUND ================= */
+
+body{
+margin:0;
+font-family:Arial;
+overflow-x:hidden;
+color:white;
+}
+
+.sky{
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+z-index:-1;
+transition:1s;
+}
+
+.light{background:linear-gradient(#87CEEB,#e0f2fe);}
+.dark{background:linear-gradient(#020617,#0f172a);}
+
+.sun{
+position:absolute;
+width:90px;height:90px;
+border-radius:50%;
+background:radial-gradient(circle,#ffd700,#ff9800);
+top:80px;right:120px;
+box-shadow:0 0 60px #ffd700;
+transition:1s;
+}
+
+.moon{
+position:absolute;
+width:80px;height:80px;
+background:#f1f5f9;
+border-radius:50%;
+top:80px;right:120px;
+box-shadow:0 0 25px white;
+opacity:0;
+transition:1s;
+}
+
+.star{
+position:absolute;
+width:3px;height:3px;
+background:white;
+border-radius:50%;
+opacity:0;
+animation:twinkle 2s infinite alternate;
+}
+
+@keyframes twinkle{
+from{opacity:.3}
+to{opacity:1}
+}
+
+.dark .sun{opacity:0;}
+.dark .moon{opacity:1;}
+.dark .star{opacity:1;}
+.light .moon{opacity:0;}
+.light .star{opacity:0}
+
+.toggle{
+position:fixed;
+top:20px;right:20px;
+background:white;color:black;
+padding:8px 14px;
+border-radius:8px;
+cursor:pointer;
+z-index:5;
+}
+
+.hero{text-align:center;padding-top:120px;}
+
+.hero-text{
+  max-width:760px;
+  margin:0 auto 40px;
+}
+
+.hero-text h1{
+  font-size:52px;
+  margin:0 0 18px;
+  text-shadow:0 8px 25px rgba(0,0,0,.35);
+  letter-spacing:1px;
+}
+
+.hero-text p{
+  font-size:18px;
+  line-height:1.8;
+  color:#e2e8f0;
+  margin:0 auto;
+  max-width:700px;
+}
+
+.upload-box{
+background:white;color:black;
+width:70%;margin:30px auto;
+padding:40px;border-radius:15px;
+text-align:center;
+}
+
+#verifyBtn{
+margin:15px auto;
+display:block;
+padding:10px 20px;
+background:gray;
+color:white;border:none;
+border-radius:8px;
+cursor:pointer;
+}
+
+#verifyBtn.active{background:#2563eb}
+
+#preview{
+display:none;
+max-width:250px;
+margin:15px auto;
+border-radius:10px;
+}
+
+.toast{
+position:fixed;
+bottom:20px;right:20px;
+background:#111;color:white;
+padding:15px 20px;
+border-radius:8px;
+opacity:0;
+transition:.4s;
+}
+
+.features{
+display:flex;
+justify-content:center;
+gap:20px;
+flex-wrap:wrap;
+margin:40px;
+}
+
+.card-btn{
+background:white;color:black;
+width:220px;
+padding:20px;
+border:none;
+border-radius:12px;
+cursor:pointer;
+transition:.25s;
+}
+
+.card-btn:hover{
+transform:translateY(-8px);
+box-shadow:0 10px 25px rgba(0,0,0,.3);
+}
+
+.stats{
+background:white;color:black;
+width:80%;
+margin:40px auto;
+padding:20px;
+border-radius:12px;
+display:flex;
+justify-content:space-around;
+}
+
+.stat h2{margin:0;font-size:36px}
+.pyramid{
+position:fixed;
+left:60px;
+top:55%;
+transform:translateY(-50%);
+width:260px;
+opacity:0.85;
+z-index:0;
+pointer-events:none;
+transition:0.6s;
+}
+
+
+</style>
+</head>
+
+<body>
+
+<div class="main-wrapper">
+
+
+
+
+<div id="sky" class="sky light">
+<div class="sun"></div>
+<div class="moon"></div>
+</div>
+
+<div class="toggle" onclick="toggleTheme()">🌗 Mode</div>
+
+<div class="hero">
+  <div class="hero-text">
+    <h1>DigMap Documentor</h1>
+    <p>Upload artifact image for Documentation And Verification</p>
+  </div>
+</div>
+<div class="upload-box">
+
+<form action="/upload" method="post" enctype="multipart/form-data">
+
+    <input type="file" name="file" id="imageInput" accept=".jpg,.jpeg,.png,.tiff"><br>
+
+    <button type="submit" id="verifyBtn">Verify Image</button>
+
+</form>
+
+<img id="preview">
+
+</div>
+
+
+
+
+
+
+<!-- DASHBOARD BUTTON -->
+<div style="text-align:center; margin-top:20px;">
+<button onclick="window.location.href='/dashboard'"
+style="padding:12px 30px;background:linear-gradient(90deg,#00c9ff,#92fe9d);
+color:rgb(231, 105, 105);border:none;border-radius:12px;cursor:pointer;font-weight:bold;">
+Go to Dashboard →
+</button>
+</div>
+
+
+<div class="container">
+    <div class="button-group">
+        <a href="/duplicate"><button class="btn">Duplicate Detection</button></a>
+        <a href="/feature"><button class="btn">Image Details</button></a>
+        <a href="/human"><button class="btn">Human Verification</button></a>
+        <a href="{{ url_for('docs_page') }}" class="btn">Documentation</a>
+    </div>
+
+<!-- STATS -->
+<div class="stats">
+<div class="stat"><h2 id="c1">0</h2><p>Artifacts</p></div>
+<div class="stat"><h2 id="c2">0</h2><p>Accuracy %</p></div>
+<div class="stat"><h2 id="c3">0</h2><p>Avg Time</p></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+
+/* STARS */
+const sky=document.getElementById("sky");
+for(let i=0;i<80;i++){
+const s=document.createElement("div");
+s.className="star";
+s.style.top=Math.random()*100+"%";
+s.style.left=Math.random()*100+"%";
+sky.appendChild(s);
+}
+
+/* THEME */
+function toggleTheme(){
+sky.classList.toggle("dark");
+sky.classList.toggle("light");
+}
+
+/* TOAST */
+function showToast(msg){
+const t=document.getElementById("toast");
+t.innerText=msg;
+t.style.opacity=1;
+setTimeout(()=>t.style.opacity=0,2500);
+}
+
+/* FILE PREVIEW */
+const input=document.getElementById("imageInput");
+const preview=document.getElementById("preview");
+const verifyBtn=document.getElementById("verifyBtn");
+
+input.addEventListener("change",()=>{
+const file=input.files[0];
+if(!file)return;
+
+const reader=new FileReader();
+reader.onload=e=>{
+preview.src=e.target.result;
+preview.style.display="block";
+};
+reader.readAsDataURL(file);
+
+verifyBtn.disabled=false;
+verifyBtn.classList.add("active");
+
+showToast("✅ Ready to upload");
+});
+
+/* FEATURES */
+function featureAction(type){
+showToast(type + " module opened");
+}
+
+/* COUNTER */
+function counter(id,target){
+let n=0;
+const el=document.getElementById(id);
+const i=setInterval(()=>{
+n+=Math.ceil(target/50);
+if(n>=target){n=target;clearInterval(i);}
+el.innerText=n;
+},40);
+}
+counter("c1", Number("{{ total }}"));
+counter("c2", Number("{{ accuracy }}"));
+counter("c3", Number("{{ avg_time }}"));
+
+</script>
+
+</body>
+</html>

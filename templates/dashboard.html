@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Archaeology AI Dashboard</title>
+
+<style>
+
+/* ===== GLOBAL ===== */
+body{
+margin:0;
+font-family:Segoe UI;
+background:linear-gradient(135deg,#1e3c72,#2a5298);
+color:white;
+overflow-x:hidden;
+}
+
+/* ===== HEADER ===== */
+.header{
+height:70px;
+display:flex;
+justify-content:space-between;
+align-items:center;
+padding:0 30px;
+background:rgba(0,0,0,0.4);
+position:relative;
+}
+
+.header::after{
+content:"";
+position:absolute;
+bottom:0;
+left:0;
+width:100%;
+height:3px;
+background:linear-gradient(90deg,#00c9ff,#92fe9d);
+}
+
+.logout{
+background:linear-gradient(45deg,#ff416c,#ff4b2b);
+border:none;
+padding:8px 15px;
+border-radius:6px;
+color:white;
+cursor:pointer;
+}
+
+/* ===== DASHBOARD GRID ===== */
+.dashboard{
+padding:30px;
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(280px,1fr));
+gap:20px;
+}
+
+/* ===== CARD ===== */
+.card{
+background:rgba(255,255,255,0.1);
+padding:20px;
+border-radius:15px;
+position:relative;
+overflow:hidden;
+transition:0.3s;
+}
+
+.card:hover{
+transform:translateY(-5px);
+box-shadow:0 10px 20px rgba(0,0,0,0.4);
+}
+
+.card::before{
+content:"";
+position:absolute;
+top:0;
+left:0;
+width:5px;
+height:100%;
+background:linear-gradient(#ff7a18,#ffb347);
+}
+
+/* ===== METRIC STYLE ===== */
+.metric{
+font-size:32px;
+font-weight:bold;
+margin-top:10px;
+}
+
+/* ===== PROGRESS BAR ===== */
+.progress{
+margin-top:15px;
+height:10px;
+background:#444;
+border-radius:5px;
+position:relative;
+}
+
+.progress span{
+position:absolute;
+top:0;
+left:0;
+height:100%;
+border-radius:5px;
+background:linear-gradient(90deg,#00c9ff,#92fe9d);
+transition:1s;
+}
+
+/* ===== VALIDATION TABLE ===== */
+.table-card{
+grid-column:1/-1;
+}
+
+table{
+width:100%;
+border-collapse:collapse;
+margin-top:15px;
+}
+
+th,td{
+padding:10px;
+text-align:left;
+}
+
+th{
+background:rgba(0,0,0,0.5);
+}
+
+tr:nth-child(even){
+background:rgba(255,255,255,0.05);
+}
+
+/* ===== STATUS BADGE ===== */
+.status{
+padding:5px 10px;
+border-radius:15px;
+font-size:12px;
+}
+
+.pending{background:#f39c12;}
+.approved{background:#27ae60;}
+.rejected{background:#e74c3c;}
+
+button.action{
+padding:5px 10px;
+border:none;
+border-radius:6px;
+cursor:pointer;
+margin-right:5px;
+}
+
+.approve{background:#27ae60;color:white;}
+.reject{background:#e74c3c;color:white;}
+.header h2{
+    margin: 20 px;
+    padding-left: 40%;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="header">
+<h2>DigMap AI Dashboard</h2>
+<button class="logout" onclick="logout()">Logout</button>
+</div>
+
+<div class="dashboard">
+
+<!-- METRIC CARDS -->
+<div class="card">
+<h3>Total Artifacts</h3>
+<div class="metric" id="total">{{ total }}</div>
+</div>
+
+<div class="card">
+<h3>Approved Records</h3>
+<div class="metric" id="verified">{{ verified }}</div>
+<div class="progress"><span id="progressBar" style="width:0%"></span></div>
+</div>
+
+<div class="card">
+<h3>Pending Records</h3>
+<div class="metric" id="pending">{{ pending }}</div>
+</div>
+
+<!-- VALIDATION TABLE -->
+<div class="card table-card">
+<h3>Entry Validation</h3>
+
+<table>
+<tr>
+<th>ID</th>
+<th>Name</th>
+<th>Status</th>
+<th>Action</th>
+</tr>
+
+{% for row in rows %}
+<tr>
+<td>{{ row[0] }}</td>
+<td>{{ row[1] }}</td>
+<td>
+{% if row[5] == 'Approved' %}
+<span class="status approved">Approved</span>
+
+{% elif row[5] == 'Rejected' %}
+<span class="status rejected">Rejected</span>
+
+{% else %}
+<span class="status pending">Pending</span>
+{% endif %}
+</td>
+<td>-</td>
+</tr>
+{% endfor %}
+
+</table>
+
+</div>
+
+</div>
+
+<script>
+/* Dynamic values from Flask */
+let total = Number("{{ total }}");
+let verified = Number("{{ verified }}");
+let pending = Number("{{ pending }}");
+
+/* Animate progress bar */
+let percent = total > 0 ? Math.round((verified / total) * 100) : 0;
+document.getElementById("progressBar").style.width = percent + "%";
+
+/* Logout */
+function logout(){
+    window.location.href="/logout";
+}
+
+
+</script>
+
+</body>
+</html>

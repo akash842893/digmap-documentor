@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Documentation</title>
+
+<style>
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+}
+
+body{
+font-family:'Segoe UI',sans-serif;
+min-height:100vh;
+display:flex;
+justify-content:center;
+align-items:center;
+padding:20px;
+background:linear-gradient(135deg,#0f172a,#1e293b,#1d4ed8);
+color:white;
+overflow:hidden;
+}
+
+body::before,
+body::after{
+content:"";
+position:absolute;
+width:320px;
+height:320px;
+border-radius:50%;
+filter:blur(100px);
+opacity:0.35;
+z-index:0;
+}
+
+body::before{
+background:#22c55e;
+top:-100px;
+left:-80px;
+}
+
+body::after{
+background:#38bdf8;
+bottom:-100px;
+right:-80px;
+}
+
+.card{
+position:relative;
+z-index:1;
+width:100%;
+max-width:760px;
+padding:35px;
+border-radius:24px;
+background:rgba(255,255,255,0.08);
+backdrop-filter:blur(14px);
+box-shadow:0 20px 50px rgba(0,0,0,0.35);
+animation:fadeIn 0.8s ease;
+}
+
+@keyframes fadeIn{
+from{
+opacity:0;
+transform:translateY(20px);
+}
+to{
+opacity:1;
+transform:translateY(0);
+}
+}
+
+.top{
+text-align:center;
+margin-bottom:25px;
+}
+
+.icon{
+font-size:58px;
+margin-bottom:8px;
+}
+
+h1{
+font-size:34px;
+margin-bottom:8px;
+}
+
+.sub{
+color:#cbd5e1;
+font-size:15px;
+}
+
+.message{
+margin:25px 0;
+padding:18px;
+border-radius:16px;
+font-size:24px;
+font-weight:700;
+text-align:center;
+background:rgba(15,23,42,0.85);
+border:1px solid rgba(255,255,255,0.08);
+}
+
+.filebox{
+background:rgba(255,255,255,0.06);
+padding:16px;
+border-radius:14px;
+margin-bottom:18px;
+font-size:17px;
+}
+
+.output{
+background:#111827;
+padding:20px;
+border-radius:16px;
+font-size:18px;
+line-height:1.6;
+white-space:pre-wrap;
+word-break:break-word;
+}
+
+.btns{
+display:flex;
+justify-content:center;
+gap:15px;
+flex-wrap:wrap;
+margin-top:25px;
+}
+
+a{
+text-decoration:none;
+padding:13px 26px;
+border-radius:12px;
+font-weight:700;
+transition:0.3s;
+color:white;
+}
+
+.back{
+background:linear-gradient(90deg,#22c55e,#16a34a);
+}
+
+.dash{
+background:linear-gradient(90deg,#38bdf8,#2563eb);
+}
+
+a:hover{
+transform:translateY(-3px) scale(1.03);
+box-shadow:0 10px 20px rgba(0,0,0,0.25);
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+<div class="top">
+<div class="icon">📄</div>
+<h1>Documentation</h1>
+<div class="sub">Database record processing completed</div>
+</div>
+
+<div class="message">
+{{ message }}
+</div>
+
+<div class="filebox">
+<b>📁 File Name:</b> {{ filename }}
+</div>
+
+<div class="output">
+{{ text }}
+</div>
+
+<div class="btns">
+<a href="/index" class="back">⬅ Back</a>
+<a href="/dashboard" class="dash">📊 Dashboard</a>
+</div>
+
+</div>
+
+</body>
+</html>

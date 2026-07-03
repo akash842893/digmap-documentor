@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image Details</title>
+
+<style>
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+}
+
+body{
+font-family:'Segoe UI',sans-serif;
+min-height:100vh;
+padding:25px;
+background:linear-gradient(135deg,#0f172a,#1e293b,#1d4ed8);
+color:white;
+overflow:hidden;
+}
+
+body::before,
+body::after{
+content:"";
+position:absolute;
+width:300px;
+height:300px;
+border-radius:50%;
+filter:blur(90px);
+opacity:0.30;
+z-index:0;
+}
+
+body::before{
+background:#22c55e;
+top:-80px;
+left:-80px;
+}
+
+body::after{
+background:#38bdf8;
+bottom:-80px;
+right:-80px;
+}
+
+.card{
+position:relative;
+z-index:1;
+max-width:1000px;
+margin:auto;
+padding:30px;
+border-radius:24px;
+background:rgba(255,255,255,0.08);
+backdrop-filter:blur(14px);
+box-shadow:0 20px 50px rgba(0,0,0,0.35);
+animation:fadeIn 0.8s ease;
+}
+
+@keyframes fadeIn{
+from{opacity:0;transform:translateY(20px);}
+to{opacity:1;transform:translateY(0);}
+}
+
+.top{
+text-align:center;
+margin-bottom:25px;
+}
+
+.icon{
+font-size:58px;
+margin-bottom:8px;
+}
+
+h1{
+font-size:34px;
+margin-bottom:8px;
+}
+
+.sub{
+color:#cbd5e1;
+font-size:15px;
+}
+
+.table-wrap{
+overflow-x:auto;
+margin-top:20px;
+}
+
+table{
+width:100%;
+border-collapse:collapse;
+border-radius:16px;
+overflow:hidden;
+}
+
+th,td{
+padding:14px;
+text-align:left;
+}
+
+th{
+background:#0f172a;
+font-size:15px;
+}
+
+tr:nth-child(even){
+background:rgba(255,255,255,0.05);
+}
+
+tr:hover{
+background:rgba(255,255,255,0.08);
+}
+
+.status{
+padding:6px 12px;
+border-radius:20px;
+font-size:13px;
+font-weight:700;
+display:inline-block;
+}
+
+.approved{background:#16a34a;}
+.rejected{background:#dc2626;}
+.pending{background:#f59e0b;color:#111827;}
+
+.btns{
+display:flex;
+justify-content:center;
+gap:15px;
+flex-wrap:wrap;
+margin-top:25px;
+}
+
+a{
+text-decoration:none;
+padding:13px 26px;
+border-radius:12px;
+font-weight:700;
+transition:0.3s;
+color:white;
+}
+
+.back{
+background:linear-gradient(90deg,#22c55e,#16a34a);
+}
+
+.dash{
+background:linear-gradient(90deg,#38bdf8,#2563eb);
+}
+
+a:hover{
+transform:translateY(-3px) scale(1.03);
+box-shadow:0 10px 20px rgba(0,0,0,0.25);
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+<div class="top">
+<div class="icon">🖼️</div>
+<h1>Saved Image Details</h1>
+<div class="sub">Database image records overview</div>
+</div>
+
+<div class="table-wrap">
+<table>
+<tr>
+<th>ID</th>
+<th>Filename</th>
+<th>Status</th>
+<th>Date</th>
+</tr>
+
+{% for row in rows %}
+<tr>
+<td>{{ row[0] }}</td>
+<td>{{ row[1] }}</td>
+<td>
+{% if row[2] == 'Approved' %}
+<span class="status approved">Approved</span>
+{% elif row[2] == 'Rejected' %}
+<span class="status rejected">Rejected</span>
+{% else %}
+<span class="status pending">Pending</span>
+{% endif %}
+</td>
+<td>{{ row[3] }}</td>
+</tr>
+{% endfor %}
+
+</table>
+</div>
+
+<div class="btns">
+<a href="/index" class="back">⬅ Back</a>
+<a href="/dashboard" class="dash">📊 Dashboard</a>
+</div>
+
+</div>
+
+</body>
+</html>

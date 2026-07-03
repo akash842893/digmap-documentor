@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>DigMap AI - Login</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+
+/* ===== BACKGROUND ===== */
+body{
+margin:0;
+height:100vh;
+display:flex;
+justify-content:center;
+align-items:center;
+font-family:'Segoe UI', sans-serif;
+background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+overflow:hidden;
+}
+
+/* Animated background circles */
+body::before, body::after{
+content:"";
+position:absolute;
+width:300px;
+height:300px;
+border-radius:50%;
+background:rgba(255,255,255,0.08);
+filter:blur(80px);
+animation:float 8s infinite alternate;
+}
+
+body::before{
+top:-100px;
+left:-100px;
+}
+
+body::after{
+bottom:-100px;
+right:-100px;
+}
+
+@keyframes float{
+from{transform:translateY(0px);}
+to{transform:translateY(40px);}
+}
+
+/* ===== LOGIN CARD ===== */
+.login-container{
+position:relative;
+width:350px;
+padding:40px;
+border-radius:20px;
+background:rgba(255,255,255,0.1);
+backdrop-filter:blur(15px);
+box-shadow:0 8px 32px rgba(0,0,0,0.4);
+text-align:center;
+color:white;
+}
+
+.login-container h2{
+margin-bottom:10px;
+font-weight:600;
+}
+
+.subtitle{
+font-size:14px;
+opacity:0.8;
+margin-bottom:30px;
+}
+
+/* Inputs */
+.input-group{
+margin-bottom:20px;
+}
+
+.input-group input{
+width:90%;
+padding:12px 15px;
+border:none;
+border-radius:10px;
+outline:none;
+background:rgba(255,255,255,0.2);
+color:white;
+font-size:14px;
+transition:0.3s;
+text-align: center;
+}
+
+.input-group input::placeholder{
+color:#ddd;
+}
+
+.input-group input:focus{
+background:rgba(255,255,255,0.3);
+box-shadow:0 0 8px #00c9ff;
+}
+
+/* Button */
+button{
+width:80%;
+padding:12px;
+border:none;
+border-radius:10px;
+background:linear-gradient(90deg,#00c9ff,#92fe9d);
+color:#000;
+font-weight:bold;
+font-size:15px;
+cursor:pointer;
+transition:0.3s;
+}
+
+button:hover{
+transform:translateY(-3px);
+box-shadow:0 5px 15px rgba(0,0,0,0.4);
+}
+
+.footer{
+margin-top:20px;
+font-size:12px;
+opacity:0.7;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="login-container">
+
+<h2>DigMap AI</h2>
+<p class="subtitle">Archaeological Verification System</p>
+
+<form action="/login" method="POST">
+
+<div class="input-group">
+<input type="text" name="username" placeholder="Username" required>
+</div>
+
+<div class="input-group">
+<input type="password" name="password" placeholder="Password" required>
+</div>
+
+<button type="submit">Login</button>
+
+</form>
+
+<div class="footer">
+© 2026 DigMap AI | Secure Access
+</div>
+
+</div>
+
+</body>
+</html>

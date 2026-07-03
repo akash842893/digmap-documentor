@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Human Verification</title>
+
+<style>
+body{
+margin:0;
+font-family:Arial,sans-serif;
+background:linear-gradient(135deg,#0f172a,#1e3a8a);
+min-height:100vh;
+display:flex;
+justify-content:center;
+align-items:center;
+color:white;
+padding:20px;
+}
+
+.card{
+width:100%;
+max-width:750px;
+background:rgba(255,255,255,0.08);
+padding:30px;
+border-radius:20px;
+box-shadow:0 10px 25px rgba(0,0,0,0.35);
+text-align:center;
+backdrop-filter:blur(8px);
+}
+
+h1{
+margin-top:0;
+color:#93c5fd;
+}
+
+.box{
+background:#111827;
+padding:20px;
+border-radius:12px;
+white-space:pre-wrap;
+font-size:18px;
+line-height:1.6;
+margin:20px 0;
+}
+
+.btn-group{
+display:flex;
+justify-content:center;
+gap:15px;
+flex-wrap:wrap;
+margin-top:20px;
+}
+
+button{
+padding:12px 24px;
+border:none;
+border-radius:10px;
+font-size:16px;
+font-weight:bold;
+cursor:pointer;
+}
+
+.verify{
+background:#22c55e;
+color:white;
+}
+
+.reject{
+background:#ef4444;
+color:white;
+}
+
+.back{
+display:inline-block;
+margin-top:20px;
+padding:12px 24px;
+background:#38bdf8;
+color:white;
+text-decoration:none;
+border-radius:10px;
+font-weight:bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+<h1>Human Verification</h1>
+
+{% if text %}
+<div class="box">{{ text }}</div>
+{% endif %}
+
+<div class="btn-group">
+<form method="post" action="/approve">
+<button type="submit" class="verify"> Verified</button>
+</form>
+
+<form method="post" action="/reject">
+<button type="submit" class="reject"> Reject</button>
+</form>
+</div>
+
+<a href="/index" class="back">⬅ Back</a>
+</div>
+
+</body>
+</html>

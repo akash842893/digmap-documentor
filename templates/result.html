@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Result</title>
+
+<style>
+
+body{
+margin:0;
+font-family: 'Segoe UI', sans-serif;
+background: linear-gradient(135deg,#141e30,#243b55);
+color:white;
+text-align:center;
+padding:40px;
+}
+
+/* Title */
+h1{
+font-size:34px;
+margin-bottom:30px;
+animation:fadeIn 1s ease;
+}
+
+/* Glass Card */
+.card{
+background: rgba(255,255,255,0.08);
+backdrop-filter: blur(20px);
+padding:30px;
+border-radius:20px;
+display:inline-block;
+box-shadow:0 10px 40px rgba(0,0,0,0.5);
+transition:0.3s;
+}
+
+.card:hover{
+transform:translateY(-8px) scale(1.02);
+box-shadow:0 20px 60px rgba(0,0,0,0.7);
+}
+
+/* Image */
+img{
+border-radius:15px;
+margin-bottom:15px;
+transition:0.3s;
+}
+
+img:hover{
+transform:scale(1.07);
+}
+
+/* Labels */
+.label{
+color:#aaa;
+font-size:14px;
+}
+
+/* Values */
+.value{
+font-size:20px;
+margin-top:5px;
+}
+
+/* Status Colors */
+.genuine{
+color:#00ffcc;
+font-weight:bold;
+}
+
+.fake{
+color:#ff4d6d;
+font-weight:bold;
+}
+
+/* Extracted text box */
+.text-box{
+margin-top:30px;
+background: rgba(0,0,0,0.5);
+padding:20px;
+border-radius:15px;
+max-width:650px;
+margin-left:auto;
+margin-right:auto;
+box-shadow:0 5px 25px rgba(0,0,0,0.4);
+transition:0.3s;
+}
+
+.text-box:hover{
+transform:scale(1.02);
+}
+
+/* Pre */
+pre{
+color:#00ff9f;
+text-align:left;
+white-space:pre-wrap;
+}
+
+/* Button */
+.btn{
+display:inline-block;
+margin-top:25px;
+padding:12px 28px;
+background: linear-gradient(90deg,#00c9ff,#92fe9d);
+color:black;
+border-radius:10px;
+text-decoration:none;
+font-weight:bold;
+transition:0.3s;
+}
+
+.btn:hover{
+transform:scale(1.08);
+box-shadow:0 5px 20px rgba(0,0,0,0.5);
+}
+
+/* Animation */
+@keyframes fadeIn{
+from{opacity:0; transform:translateY(-20px);}
+to{opacity:1;}
+}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>🔍 Verification Result</h1>
+
+<div class="card">
+
+<img src="/uploads/{{ filename }}" width="300">
+
+<div>
+<div class="label">Duplicate Status</div>
+<div class="value {{ 'fake' if is_duplicate else 'genuine' }}">
+{{ '❌ Duplicate Found' if is_duplicate else '✔ No Duplicate' }}
+</div>
+</div>
+
+<br>
+
+<div>
+<div class="label">Verification Result</div>
+<div class="value {{ 'genuine' if 'Genuine' in prediction else 'fake' }}">
+{{ prediction }}
+</div>
+</div>
+
+</div>
+
+<!-- TEXT BOX -->
+<div class="text-box">
+
+<h3>📄 Extracted Certificate Text</h3>
+
+<pre>{{ text }}</pre>
+
+</div>
+
+<a href="/index" class="btn">⬅ Go Back</a>
+
+</body>
+</html>
