@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ title }}</title>
+  <style>
+    body { margin: 0; font-family: Arial, sans-serif; background: linear-gradient(135deg, #0f172a, #1e3a8a); color: white; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+    .card { width: min(90%, 560px); background: rgba(255,255,255,0.1); padding: 32px; border-radius: 18px; box-shadow: 0 12px 40px rgba(0,0,0,0.28); text-align: center; }
+    h1 { margin-bottom: 12px; }
+    p { color: #e2e8f0; line-height: 1.6; }
+    a { display: inline-block; margin-top: 20px; padding: 10px 20px; background: #38bdf8; color: white; text-decoration: none; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>{{ title }}</h1>
+    <p>{{ message }}</p>
+    <a href="{{ url_for('index') }}">Back to home</a>
+  </div>
+</body>
+</html>

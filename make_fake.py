@@ -1,17 +1,23 @@
 import os
-from PIL import Image, ImageEnhance, ImageFilter
 import random
+from pathlib import Path
 
-input_folder = "dataset/real"
-output_folder = "dataset/fake"
+from PIL import Image, ImageEnhance, ImageFilter
 
-os.makedirs(output_folder, exist_ok=True)
+input_folder = Path("dataset/real")
+output_folder = Path("dataset/fake")
 
-for file in os.listdir(input_folder):
-    path = os.path.join(input_folder, file)
+if not input_folder.exists():
+    raise FileNotFoundError(f"Input folder not found: {input_folder}")
+
+output_folder.mkdir(parents=True, exist_ok=True)
+
+for file in input_folder.iterdir():
+    if not file.is_file():
+        continue
 
     try:
-        img = Image.open(path).convert("RGB")
+        img = Image.open(file).convert("RGB")
 
         if random.choice([True, False]):
             img = img.filter(ImageFilter.GaussianBlur(2))
@@ -21,15 +27,14 @@ for file in os.listdir(input_folder):
             img = enhancer.enhance(2.0)
 
         if random.choice([True, False]):
-            img = img.rotate(random.randint(10,45))
+            img = img.rotate(random.randint(10, 45))
 
         if random.choice([True, False]):
             enhancer = ImageEnhance.Brightness(img)
             img = enhancer.enhance(0.6)
 
-        img.save(os.path.join(output_folder, "fake_" + file))
-
-    except:
-        pass
+        img.save(output_folder / f"fake_{file.name}")
+    except Exception as exc:
+        print(f"Skipped {file.name}: {exc}")
 
 print("✅ Fake images created")

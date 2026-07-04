@@ -3,7 +3,7 @@
 // Validate file before upload
 function validateFile(input) {
     const file = input.files[0];
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/tiff', 'image/tif'];
     const maxSize = 5 * 1024 * 1024; // 5MB
 
     if (!file) {

@@ -199,10 +199,10 @@ margin-right:5px;
 <td>{{ row[0] }}</td>
 <td>{{ row[1] }}</td>
 <td>
-{% if row[5] == 'Approved' %}
+{% if row[2] == 'Approved' %}
 <span class="status approved">Approved</span>
 
-{% elif row[5] == 'Rejected' %}
+{% elif row[2] == 'Rejected' %}
 <span class="status rejected">Rejected</span>
 
 {% else %}

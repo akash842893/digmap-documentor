@@ -131,7 +131,16 @@ opacity:0.7;
 <h2>DigMap AI</h2>
 <p class="subtitle">Archaeological Verification System</p>
 
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ 'danger' if category == 'error' else category }} mb-3" role="alert" style="color:#111;">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
 <form action="/login" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
 <div class="input-group">
 <input type="text" name="username" placeholder="Username" required>

@@ -1,157 +1,321 @@
-from flask import Flask, render_template, request, redirect, url_for, session
+import logging
 import os
-import time
+import secrets
+import sqlite3
+from pathlib import Path
+from uuid import uuid4
+
+from flask import Flask, flash, redirect, render_template, request, session, url_for
+from PIL import Image, UnidentifiedImageError
+from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
 from models.model import extract_text
-from utils.duplicate import check_duplicate
+from utils.duplicate import check_duplicate, get_hash
+
+BASE_DIR = Path(__file__).resolve().parent
+UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", str(BASE_DIR / "uploads"))
+DATABASE_PATH = os.getenv("DATABASE_PATH", str(BASE_DIR / "database.db"))
+ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp", "tif", "tiff"}
+MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(5 * 1024 * 1024)))
 
 app = Flask(__name__)
+app.config.update(
+    UPLOAD_FOLDER=UPLOAD_FOLDER,
+    MAX_CONTENT_LENGTH=MAX_CONTENT_LENGTH,
+    SECRET_KEY=os.getenv("SECRET_KEY", secrets.token_hex(32)),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+)
 
-# Configuration
-UPLOAD_FOLDER = 'uploads'
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
+os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 
-# ✅ FIXED DB INIT
-def init_db():
-    import sqlite3
-    conn = sqlite3.connect('database.db')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+logger = logging.getLogger("digmap")
+
+
+def init_db() -> None:
+    conn = sqlite3.connect(DATABASE_PATH)
     cursor = conn.cursor()
 
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS records (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        filename TEXT,
-        filehash TEXT,
-        extracted_text TEXT,
-        status TEXT DEFAULT 'Pending',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS records (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            filename TEXT NOT NULL,
+            filehash TEXT NOT NULL UNIQUE,
+            extracted_text TEXT,
+            status TEXT DEFAULT 'Pending',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
     )
-    """)
 
-    cursor.execute("PRAGMA table_info(records)")
-    columns = [row[1] for row in cursor.fetchall()]
-    if 'status' not in columns:
-        cursor.execute("ALTER TABLE records ADD COLUMN status TEXT DEFAULT 'Pending'")
-
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_records_filehash ON records(filehash)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_records_status ON records(status)")
     conn.commit()
     conn.close()
 
+
+def is_authenticated() -> bool:
+    return session.get("user") == "admin"
+
+
+def verify_admin_credentials(username: str, password: str) -> bool:
+    expected_username = (os.getenv("ADMIN_USERNAME") or "admin").strip()
+    expected_password = (os.getenv("ADMIN_PASSWORD") or "admin123").strip()
+    return username == expected_username and password == expected_password
+
+
+def generate_csrf_token() -> str:
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_hex(32)
+    return session["csrf_token"]
+
+
+def verify_csrf_token() -> bool:
+    expected = session.get("csrf_token")
+    provided = request.form.get("csrf_token", "")
+    return bool(expected and provided and secrets.compare_digest(expected, provided))
+
+
+def get_uploaded_image_info() -> dict | None:
+    file_path = session.get("file_path")
+    if not file_path:
+        return None
+
+    path = Path(file_path)
+    if not path.is_file():
+        clear_uploaded_image()
+        return None
+
+    return {"path": str(path), "filename": path.name}
+
+
+def store_uploaded_image(file_path: Path, filename: str) -> None:
+    session["file_path"] = str(file_path)
+    session["filename"] = filename
+
+
+def clear_uploaded_image() -> None:
+    session.pop("file_path", None)
+    session.pop("filename", None)
+
+
+def require_uploaded_image() -> dict | None:
+    uploaded_image = get_uploaded_image_info()
+    if uploaded_image is None:
+        flash("No uploaded image is available. Please upload an image to continue.", "error")
+        return None
+    return uploaded_image
+
+
+def validate_upload_file(file_storage) -> tuple[Path, str]:
+    if not file_storage or not file_storage.filename:
+        raise ValueError("No image uploaded. Please choose a file first.")
+
+    filename = secure_filename(file_storage.filename)
+    if not filename or "." not in filename:
+        raise ValueError("Invalid image filename.")
+
+    extension = filename.rsplit(".", 1)[1].lower()
+    if extension not in ALLOWED_EXTENSIONS:
+        raise ValueError("Invalid image format. Please upload a JPG, PNG, GIF, WebP, or TIFF image.")
+
+    if file_storage.content_length and file_storage.content_length > app.config["MAX_CONTENT_LENGTH"]:
+        raise ValueError("File size exceeds the 5 MB limit.")
+
+    try:
+        file_storage.stream.seek(0)
+        with Image.open(file_storage.stream) as img:
+            img.verify()
+        file_storage.stream.seek(0)
+        with Image.open(file_storage.stream) as img:
+            img.load()
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError("Unable to process the image. Please upload a valid image file.") from exc
+
+    safe_name = f"{uuid4().hex}{Path(filename).suffix.lower()}"
+    target_path = Path(app.config["UPLOAD_FOLDER"]) / safe_name
+    file_storage.save(str(target_path))
+
+    return target_path, filename
+
+
+def get_db_connection() -> sqlite3.Connection:
+    try:
+        conn = sqlite3.connect(DATABASE_PATH)
+    except sqlite3.Error as exc:
+        raise RuntimeError("Database connection failed. Please try again later.") from exc
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+@app.before_request
+def enforce_csrf():
+    if request.method == "POST" and request.path in {"/upload", "/approve", "/reject", "/docs", "/clear-upload"}:
+        if not verify_csrf_token():
+            logger.warning("CSRF validation failed for %s", request.path)
+            return "Invalid CSRF token", 400
+
+
+@app.context_processor
+def inject_csrf_token():
+    return {"csrf_token": generate_csrf_token()}
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';"
+    return response
+
+
 init_db()
 
-# Create uploads folder
-if not os.path.exists(UPLOAD_FOLDER):
-    os.makedirs(UPLOAD_FOLDER)
 
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
-app.secret_key = "123"
+@app.errorhandler(413)
+def handle_too_large(_error):
+    return render_template("error.html", title="File too large", message="The uploaded file exceeds the allowed size limit."), 413
 
-# 🔹 LOGIN
+
+@app.errorhandler(404)
+def handle_not_found(_error):
+    return render_template("error.html", title="Page not found", message="The requested page could not be found."), 404
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(error):
+    if isinstance(error, HTTPException):
+        return render_template("error.html", title="Request error", message=error.description), error.code
+
+    logger.exception("Unhandled exception", exc_info=error)
+    return render_template("error.html", title="Unexpected server error", message="Something went wrong. Please try again later."), 500
+
+
 @app.route("/")
 def login_page():
     return render_template("login.html")
 
+
+@app.route("/health")
+def health_check():
+    return {"status": "ok"}, 200
+
+
 @app.route("/login", methods=["POST"])
 def login():
-    if request.form.get("username") == "admin" and request.form.get("password") == "123":
+    username = request.form.get("username", "").strip()
+    password = request.form.get("password", "")
+
+    if verify_admin_credentials(username, password):
+        session.clear()
         session["user"] = "admin"
+        flash("Welcome back. You are now signed in.", "success")
         return redirect(url_for("index"))
+
+    logger.warning("Failed login attempt for user=%s", username)
+    flash("Invalid username or password.", "error")
     return redirect(url_for("login_page"))
+
 
 @app.route("/logout")
 def logout():
-    session.pop("user", None)
+    session.clear()
+    flash("You have been signed out.", "info")
     return redirect(url_for("login_page"))
 
-# 🔹 INDEX
+
 @app.route("/index")
 def index():
-    import sqlite3
-
-    if "user" not in session:
+    if not is_authenticated():
         return redirect(url_for("login_page"))
 
-    conn = sqlite3.connect('database.db')
-    cursor = conn.cursor()
-
-    cursor.execute("SELECT COUNT(*) FROM records")
-    total = cursor.fetchone()[0]
-
-    conn.close()
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) AS total FROM records")
+        total = cursor.fetchone()["total"]
+        conn.close()
+    except RuntimeError as exc:
+        logger.exception("Database query failed")
+        flash(str(exc), "error")
+        total = 0
 
     accuracy = 97 if total > 0 else 0
     avg_time = 2 if total > 0 else 0
+    uploaded_image = get_uploaded_image_info()
 
-    return render_template(
-        "index.html",
-        total=total,
-        accuracy=accuracy,
-        avg_time=avg_time
-    )
+    return render_template("index.html", total=total, accuracy=accuracy, avg_time=avg_time, uploaded_image=uploaded_image)
+
+
 @app.route("/upload", methods=["POST"])
 def upload_file():
-    import sqlite3
-
-    if "user" not in session:
+    if not is_authenticated():
         return redirect(url_for("login_page"))
 
-    file = request.files["file"]
+    try:
+        file = request.files.get("file")
+        upload_path, filename = validate_upload_file(file)
+    except ValueError as exc:
+        logger.warning("Upload rejected: %s", str(exc))
+        flash(str(exc), "error")
+        return redirect(url_for("index"))
+    except RuntimeError as exc:
+        logger.exception("Upload storage failed")
+        flash(str(exc), "error")
+        return redirect(url_for("index"))
 
-    if file and file.filename != "":
-        filename = secure_filename(file.filename)
+    filehash = get_hash(str(upload_path))
 
-        # Check DB
-        conn = sqlite3.connect("database.db")
+    try:
+        conn = get_db_connection()
         cursor = conn.cursor()
-
-        cursor.execute(
-            "SELECT * FROM records WHERE filename=?",
-            (filename,)
-        )
-
-        data = cursor.fetchone()
+        cursor.execute("SELECT 1 FROM records WHERE filehash = ?", (filehash,))
+        duplicate_exists = cursor.fetchone() is not None
         conn.close()
+    except RuntimeError as exc:
+        upload_path.unlink(missing_ok=True)
+        flash(str(exc), "error")
+        return redirect(url_for("index"))
 
-        if data:
-            return "⚠️ Same file already uploaded"
+    if duplicate_exists:
+        upload_path.unlink(missing_ok=True)
+        flash("Duplicate artifact detected. This image already exists in the database.", "error")
+        return redirect(url_for("index"))
 
-        filepath = os.path.join(app.config["UPLOAD_FOLDER"], filename)
-        file.save(filepath)
+    store_uploaded_image(upload_path, filename)
+    flash("Image uploaded successfully. You can continue through the workflow.", "success")
+    return redirect(url_for("verify_page"))
 
-        session["file_path"] = filepath
 
-        return redirect(url_for("verify_page"))
-
-    return redirect(url_for("index"))
-
-# 🔹 DASHBOARD
 @app.route("/dashboard")
 def dashboard():
-    import sqlite3
-
-    if "user" not in session:
+    if not is_authenticated():
         return redirect(url_for("login_page"))
 
-    conn = sqlite3.connect("database.db")
-    cursor = conn.cursor()
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
 
-    cursor.execute("SELECT COUNT(*) FROM records")
-    total = cursor.fetchone()[0]
-
-    cursor.execute("SELECT COUNT(*) FROM records WHERE status='Approved'")
-    approved = cursor.fetchone()[0]
-
-    cursor.execute("SELECT COUNT(*) FROM records WHERE status='Rejected'")
-    rejected = cursor.fetchone()[0]
-
-    cursor.execute("SELECT COUNT(*) FROM records WHERE status='Pending'")
-    pending = cursor.fetchone()[0]
-
-    cursor.execute("SELECT * FROM records ORDER BY id DESC")
-    rows = cursor.fetchall()
-
-    conn.close()
+        cursor.execute("SELECT COUNT(*) AS total FROM records")
+        total = cursor.fetchone()["total"]
+        cursor.execute("SELECT COUNT(*) AS approved FROM records WHERE status='Approved'")
+        approved = cursor.fetchone()["approved"]
+        cursor.execute("SELECT COUNT(*) AS rejected FROM records WHERE status='Rejected'")
+        rejected = cursor.fetchone()["rejected"]
+        cursor.execute("SELECT COUNT(*) AS pending FROM records WHERE status='Pending'")
+        pending = cursor.fetchone()["pending"]
+        cursor.execute("SELECT id, filename, status, created_at FROM records ORDER BY id DESC")
+        rows = cursor.fetchall()
+        conn.close()
+    except RuntimeError as exc:
+        logger.exception("Dashboard query failed")
+        flash(str(exc), "error")
+        total = approved = rejected = pending = 0
+        rows = []
 
     return render_template(
         "dashboard.html",
@@ -159,258 +323,204 @@ def dashboard():
         verified=approved,
         rejected=rejected,
         pending=pending,
-        rows=rows
+        rows=rows,
     )
-# 🔹 NAVIGATION
+
+
 @app.route("/go-dashboard")
 def go_dashboard():
     return redirect(url_for("dashboard"))
+
 
 @app.route("/go-index")
 def go_index():
     return redirect(url_for("index"))
 
-# 🔹 DUPLICATE
-@app.route('/duplicate')
+
+@app.route("/duplicate")
 def duplicate_page():
-    filepath = session.get("file_path")
-
-    if not filepath:
-        return "⚠️ Upload file first"
-
-    is_duplicate = check_duplicate(filepath)
-    result = "⚠️ Duplicate File" if is_duplicate else "✅ Unique File"
-
-    return render_template("duplicate.html", result=result)
-
-
-# 🔹 FEATURE (OCR)
-
-@app.route('/feature')
-def feature_page():
-    import sqlite3
-
-    conn = sqlite3.connect("database.db")
-    cursor = conn.cursor()
-
-    cursor.execute("SELECT id, filename, status, created_at FROM records ORDER BY id DESC")
-    rows = cursor.fetchall()
-
-    conn.close()
-
-    return render_template("feature.html", rows=rows)
-
-# 🔹 HUMAN VERIFY
-@app.route('/verify')
-def verify_page():
-    import sqlite3, os
-    from utils.duplicate import get_hash
-
-    filepath = session.get("file_path")
-
-    if not filepath:
-        return "⚠️ Upload file first"
-
-    filename = os.path.basename(filepath)
-
-    # 🔥 get file hash
-    filehash = get_hash(filepath)
-
-    conn = sqlite3.connect('database.db')
-    cursor = conn.cursor()
-
-    # 🔍 check DB using hash
-    cursor.execute("SELECT * FROM records WHERE filehash=?", (filehash,))
-    data = cursor.fetchone()
-
-    conn.close()
-
-    if data:
-        message = "✅ Already Exists in Database"
-    else:
-        message = "🆕 New Image (Not Found in Database)"
-
-    return render_template("verify.html", message=message)
-# 🔹 DOCS (BASIC VERSION)
-@app.route('/docs')
-def docs_page():
-    import sqlite3, os
-    from utils.duplicate import get_hash
-
-    if "user" not in session:
-        return redirect(url_for("login_page"))
-
-    filepath = session.get("file_path")
-
-    if not filepath:
+    uploaded_image = require_uploaded_image()
+    if uploaded_image is None:
         return redirect(url_for("index"))
 
-    filename = os.path.basename(filepath)
-    text = extract_text(filepath)
+    is_duplicate = check_duplicate(uploaded_image["path"])
+    result = "⚠️ Duplicate File" if is_duplicate else "✅ Unique File"
+    return render_template("duplicate.html", result=result, uploaded_image=uploaded_image)
 
-    # 🔥 generate hash
-    filehash = get_hash(filepath)
 
-    conn = sqlite3.connect('database.db')
-    cursor = conn.cursor()
+@app.route("/feature")
+def feature_page():
+    uploaded_image = require_uploaded_image()
+    if uploaded_image is None:
+        return redirect(url_for("index"))
 
-    # 🔍 check already exists
-    cursor.execute("SELECT * FROM records WHERE filehash=?", (filehash,))
-    data = cursor.fetchone()
-
-    if data:
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, filename, status, created_at FROM records ORDER BY id DESC")
+        rows = cursor.fetchall()
         conn.close()
-        return render_template(
-            "docs.html",
-            message="⚠️ File already saved",
-            filename=filename,
-            text=text
-        )
+    except RuntimeError as exc:
+        logger.exception("Feature query failed")
+        flash(str(exc), "error")
+        rows = []
 
-    # ✅ insert new record
-    cursor.execute(
-        "INSERT INTO records (filename, filehash, extracted_text, status) VALUES (?, ?, ?, ?)",
-        (filename, filehash, text, "Pending")
-    )
+    return render_template("feature.html", rows=rows, uploaded_image=uploaded_image)
 
-    conn.commit()
-    conn.close()
 
-    return render_template(
-        "docs.html",
-        message="✅ Saved successfully",
-        filename=filename,
-        text=text
-    )
+@app.route("/verify")
+def verify_page():
+    uploaded_image = require_uploaded_image()
+    if uploaded_image is None:
+        return redirect(url_for("index"))
 
-@app.route('/human')
+    filehash = get_hash(uploaded_image["path"])
+
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT 1 FROM records WHERE filehash = ?", (filehash,))
+        data = cursor.fetchone()
+        conn.close()
+    except RuntimeError as exc:
+        logger.exception("Verify query failed")
+        flash(str(exc), "error")
+        data = None
+
+    message = "✅ Image already exists in the database." if data else "🆕 New image ready for verification."
+    return render_template("verify.html", message=message, filename=uploaded_image["filename"], uploaded_image=uploaded_image)
+
+
+@app.route("/docs", methods=["GET", "POST"])
+def docs_page():
+    if not is_authenticated():
+        return redirect(url_for("login_page"))
+
+    uploaded_image = require_uploaded_image()
+    if uploaded_image is None:
+        return redirect(url_for("index"))
+
+    if request.method == "POST":
+        try:
+            text = extract_text(uploaded_image["path"])
+            filehash = get_hash(uploaded_image["path"])
+            conn = get_db_connection()
+            cursor = conn.cursor()
+            cursor.execute("SELECT 1 FROM records WHERE filehash = ?", (filehash,))
+            existing = cursor.fetchone()
+            if existing is None:
+                cursor.execute(
+                    "INSERT INTO records (filename, filehash, extracted_text, status) VALUES (?, ?, ?, ?)",
+                    (uploaded_image["filename"], filehash, text, "Pending"),
+                )
+                conn.commit()
+                conn.close()
+                clear_uploaded_image()
+                flash("Documentation saved successfully.", "success")
+                return redirect(url_for("index"))
+
+            conn.close()
+            flash("This image already exists in the database.", "error")
+            return render_template("docs.html", message="This image already exists in the database.", filename=uploaded_image["filename"], text=text, uploaded_image=uploaded_image)
+        except RuntimeError as exc:
+            logger.exception("Documentation save failed")
+            flash(str(exc), "error")
+            return render_template("docs.html", message="Unable to save documentation right now.", filename=uploaded_image["filename"], text=extract_text(uploaded_image["path"]), uploaded_image=uploaded_image)
+
+    text = extract_text(uploaded_image["path"])
+    return render_template("docs.html", message="Ready to save this artifact to the database.", filename=uploaded_image["filename"], text=text, uploaded_image=uploaded_image)
+
+
+@app.route("/human")
 def human_page():
-    filepath = session.get("file_path")
+    if not is_authenticated():
+        return redirect(url_for("login_page"))
 
-    if not filepath:
-        return "⚠️ Upload file first"
+    uploaded_image = require_uploaded_image()
+    if uploaded_image is None:
+        return redirect(url_for("index"))
 
-    text = extract_text(filepath)
+    text = extract_text(uploaded_image["path"])
+    return render_template("human.html", text=text, uploaded_image=uploaded_image)
 
-    return render_template("human.html", text=text)
-@app.route('/approve', methods=['POST'])
+
+@app.route("/approve", methods=["POST"])
 def approve():
-    import sqlite3, os
+    if not is_authenticated():
+        return redirect(url_for("login_page"))
 
-    filepath = session.get("file_path")
-    filename = os.path.basename(filepath)
+    uploaded_image = require_uploaded_image()
+    if uploaded_image is None:
+        return redirect(url_for("index"))
 
-    conn = sqlite3.connect("database.db")
-    cursor = conn.cursor()
+    filehash = get_hash(uploaded_image["path"])
 
-    cursor.execute(
-        "UPDATE records SET status='Approved' WHERE filename=?",
-        (filename,)
-    )
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT 1 FROM records WHERE filehash = ?", (filehash,))
+        exists = cursor.fetchone()
+        if exists is None:
+            cursor.execute(
+                "INSERT INTO records (filename, filehash, extracted_text, status) VALUES (?, ?, ?, ?)",
+                (uploaded_image["filename"], filehash, extract_text(uploaded_image["path"]), "Approved"),
+            )
+        else:
+            cursor.execute("UPDATE records SET status='Approved' WHERE filehash=?", (filehash,))
+        conn.commit()
+        conn.close()
+    except RuntimeError as exc:
+        logger.exception("Approval update failed")
+        flash(str(exc), "error")
+        return redirect(url_for("human_page"))
 
-    conn.commit()
-    conn.close()
-
-    return """
-<html>
-<head>
-<style>
-body{
-margin:0;
-display:flex;
-justify-content:center;
-align-items:center;
-height:100vh;
-background:linear-gradient(135deg,#0f172a,#1e3a8a);
-font-family:Arial;
-color:white;
-}
-.box{
-background:rgba(255,255,255,0.08);
-padding:40px;
-border-radius:20px;
-text-align:center;
-box-shadow:0 10px 25px rgba(0,0,0,0.3);
-}
-a{
-display:inline-block;
-margin-top:20px;
-padding:12px 20px;
-background:#22c55e;
-color:white;
-text-decoration:none;
-border-radius:10px;
-}
-</style>
-</head>
-<body>
-<div class='box'>
-<h1>✅ Approved Successfully</h1>
-<a href='/dashboard'>Go to Dashboard</a>
-</div>
-</body>
-</html>
-"""
+    flash("Human verification completed. The artifact has been marked as approved.", "success")
+    return redirect(url_for("human_page"))
 
 
-@app.route('/reject', methods=['POST'])
+@app.route("/reject", methods=["POST"])
 def reject():
-    import sqlite3, os
+    if not is_authenticated():
+        return redirect(url_for("login_page"))
 
-    filepath = session.get("file_path")
-    filename = os.path.basename(filepath)
+    uploaded_image = require_uploaded_image()
+    if uploaded_image is None:
+        return redirect(url_for("index"))
 
-    conn = sqlite3.connect("database.db")
-    cursor = conn.cursor()
+    filehash = get_hash(uploaded_image["path"])
 
-    cursor.execute(
-        "UPDATE records SET status='Rejected' WHERE filename=?",
-        (filename,)
-    )
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT 1 FROM records WHERE filehash = ?", (filehash,))
+        exists = cursor.fetchone()
+        if exists is None:
+            cursor.execute(
+                "INSERT INTO records (filename, filehash, extracted_text, status) VALUES (?, ?, ?, ?)",
+                (uploaded_image["filename"], filehash, extract_text(uploaded_image["path"]), "Rejected"),
+            )
+        else:
+            cursor.execute("UPDATE records SET status='Rejected' WHERE filehash=?", (filehash,))
+        conn.commit()
+        conn.close()
+    except RuntimeError as exc:
+        logger.exception("Rejection update failed")
+        flash(str(exc), "error")
+        return redirect(url_for("human_page"))
 
-    conn.commit()
-    conn.close()
+    flash("Human verification completed. The artifact has been marked as rejected.", "success")
+    return redirect(url_for("human_page"))
 
-    return """
-<html>
-<head>
-<style>
-body{
-margin:0;
-display:flex;
-justify-content:center;
-align-items:center;
-height:100vh;
-background:linear-gradient(135deg,#0f172a,#1e3a8a);
-font-family:Arial;
-color:white;
-}
-.box{
-background:rgba(255,255,255,0.08);
-padding:40px;
-border-radius:20px;
-text-align:center;
-box-shadow:0 10px 25px rgba(0,0,0,0.3);
-}
-a{
-display:inline-block;
-margin-top:20px;
-padding:12px 20px;
-background:#ef4444;
-color:white;
-text-decoration:none;
-border-radius:10px;
-}
-</style>
-</head>
-<body>
-<div class='box'>
-<h1>❌ Rejected Successfully</h1>
-<a href='/dashboard'>Go to Dashboard</a>
-</div>
-</body>
-</html>
-"""
-# 🔹 RUN
+
+@app.route("/clear-upload", methods=["POST"])
+def clear_upload():
+    if not is_authenticated():
+        return redirect(url_for("login_page"))
+
+    clear_uploaded_image()
+    flash("The uploaded image has been cleared from the session.", "info")
+    return redirect(url_for("index"))
+
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="0.0.0.0", port=8000, debug=False)
